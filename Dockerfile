@@ -33,12 +33,14 @@ WORKDIR /scripts
 COPY couchdb-setup.ts .
 COPY LIVESYNC_VERSION .
 COPY generate-setup-uri /usr/local/bin/generate-setup-uri
+COPY provision-livesync /usr/local/bin/provision-livesync
 
 # Download one immutable version of the upstream setup tools and lockfile
 RUN mkdir -p couchdb setup flyio \
     && LIVESYNC_VERSION="$(tr -d '\r\n' < LIVESYNC_VERSION)" \
     && LIVESYNC_BASE_URL="https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/${LIVESYNC_VERSION}/utils" \
     && curl -fsSL "${LIVESYNC_BASE_URL}/couchdb/provision.ts" -o couchdb/provision.ts \
+    && curl -fsSL "${LIVESYNC_BASE_URL}/couchdb/livesync-commonlib.ts" -o couchdb/livesync-commonlib.ts \
     && curl -fsSL "${LIVESYNC_BASE_URL}/setup/generate_setup_uri.ts" -o setup/generate_setup_uri.ts \
     && curl -fsSL "${LIVESYNC_BASE_URL}/setup/livesync-commonlib.ts" -o setup/livesync-commonlib.ts \
     && curl -fsSL "${LIVESYNC_BASE_URL}/flyio/deno.jsonc" -o flyio/deno.jsonc \
@@ -47,12 +49,16 @@ RUN mkdir -p couchdb setup flyio \
 # Update the CouchDB config from the provisioning source provided by the plugin maintainer
 RUN deno -A /scripts/couchdb-setup.ts
 
-# Cache the locked Setup URI generator dependencies and expose its command
+# Cache the locked upstream dependencies and expose the helper commands
 RUN deno cache \
+    --minimum-dependency-age=0 \
     --config=/scripts/flyio/deno.jsonc \
     --lock=/scripts/flyio/deno.lock \
     --frozen \
+    /scripts/couchdb/provision.ts \
     /scripts/setup/generate_setup_uri.ts \
-    && chmod 0755 /usr/local/bin/generate-setup-uri
+    && chmod 0755 \
+        /usr/local/bin/generate-setup-uri \
+        /usr/local/bin/provision-livesync
 
 ENV COUCHDB_USER=default

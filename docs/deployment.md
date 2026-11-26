@@ -120,15 +120,15 @@ The image bundles the Setup URI generator matching its LiveSync configuration. I
 Create a temporary `.livesync-setup.env` file:
 
 ```dotenv
-hostname=https://obsidian.example.com
-database=obsidiannotes
-username=obsidian
-password=replace-with-the-couchdb-password
-passphrase=replace-with-a-vault-encryption-passphrase
+LIVESYNC_HOST=https://obsidian.example.com
+LIVESYNC_DB=obsidiannotes
+LIVESYNC_USER=obsidian
+LIVESYNC_PASS=replace-with-the-couchdb-password
+LIVESYNC_PASSPHRASE=replace-with-a-vault-encryption-passphrase
 uri_passphrase=replace-with-a-different-setup-uri-passphrase
 ```
 
-The database name should start with a lowercase letter and should be unique per Vault. `passphrase` encrypts synchronized Vault data. `uri_passphrase` encrypts the Setup URI containing the CouchDB credentials and Vault settings; use a different secret for each purpose.
+The database name should start with a lowercase letter and should be unique per Vault. `LIVESYNC_PASSPHRASE` encrypts synchronized Vault data. `uri_passphrase` encrypts the Setup URI containing the CouchDB credentials and Vault settings; use a different secret for each purpose.
 
 Generate the URI using the same image tag deployed above:
 
@@ -140,7 +140,11 @@ $ docker run --rm --network none \
     generate-setup-uri
 ```
 
-The command prints the Setup URI passphrase and an `obsidian://setuplivesync?...` URI. Store both in a password manager, then remove the temporary environment file. Do not publish the URI or write the command output to CI logs: the URI contains encrypted CouchDB credentials.
+The command prints the Setup URI passphrase, its UTC expiry, an `sls-id-v1:` recovery code, and an `obsidian://setuplivesync?...` URI. The default URI is ephemeral and is usable only within the printed fixed seven-day window. Add `uri_mode=persistent` to the environment file only when an indefinitely reusable URI is required.
+
+Store the URI, passphrase, ID recovery code, and Vault settings in a password manager, then remove the temporary environment file. Do not publish the output or write it to CI logs: it contains encrypted CouchDB credentials and the Vault identity key.
+
+For a Vault created before random ID keys were introduced, add `id_mode=legacy` when generating a replacement Setup URI. Do not use the default random mode for an existing legacy Vault. For a current Vault, set `id_recovery_code` to its saved `sls-id-v1:` value and reuse the same connection details.
 
 ## 5. Configure Obsidian
 
@@ -166,4 +170,16 @@ $ docker compose up -d couchdb
 $ docker compose ps
 ```
 
-The Setup URI is bootstrap material, not a backup. Keep the Vault encryption passphrase, Setup URI passphrase, CouchDB credentials, and database backups in separate secure storage.
+Keep the same `/opt/couchdb/data` mount and CouchDB credentials when recreating the service. Never run `docker compose down -v` as part of an upgrade; it deletes named volumes. The image enables CouchDB single-node mode, so an old data volume missing `_users` or `_replicator` gets those system databases on startup.
+
+To create and initialize a new database explicitly, or to validate an already initialized LiveSync database, run the bundled provisioning tool after CouchDB is healthy:
+
+```bash
+$ docker compose exec \
+    -e database=obsidiannotes \
+    couchdb provision-livesync
+```
+
+This uses `COUCHDB_USER` and `COUCHDB_PASSWORD` already present in the container. It accepts an existing compatible LiveSync database and stops on an unrecognized or incompatible database. Do not run it as a generic data migration step; replacing the container while retaining `/opt/couchdb/data` is the normal upgrade path.
+
+The Setup URI is bootstrap material, not a backup. Keep the Vault encryption passphrase, Setup URI passphrase, ID recovery code, CouchDB credentials, and database backups in separate secure storage.

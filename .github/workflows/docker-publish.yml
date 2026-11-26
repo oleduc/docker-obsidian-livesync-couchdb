@@ -38,7 +38,7 @@ jobs:
 
       # This docker image depends on the upstream script
       - name: Test upstream compatibility
-        run: deno run --allow-net --allow-read --allow-write test-compatibility.ts
+        run: deno task test
 
       # Set up BuildKit Docker container builder to be able to build
       # multi-platform images and export cache

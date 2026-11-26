@@ -6,7 +6,7 @@
  */
 
 import { exit } from "node:process";
-import { parseProvisionScript } from "./couchdb-setup.ts";
+import { parseProvisionScript, updateConfig } from "./couchdb-setup.ts";
 
 const LIVESYNC_VERSION = (
   await Deno.readTextFile(new URL("./LIVESYNC_VERSION", import.meta.url))
@@ -160,19 +160,56 @@ async function testScriptFormat(): Promise<TestResult> {
 }
 
 /**
- * Save remote script locally for manual inspection
+ * Verify that existing values are replaced instead of duplicated.
  */
-async function saveRemoteScript(): Promise<void> {
+async function testConfigUpgrade(): Promise<TestResult> {
+  const configFile = await Deno.makeTempFile();
   try {
-    const remoteScript = await fetchRemoteScript();
-    await Deno.writeTextFile("./downloaded-provision.ts", remoteScript);
-    console.log("✓ Remote source saved as downloaded-provision.ts");
+    await Deno.writeTextFile(
+      configFile,
+      [
+        "[couchdb]",
+        "max_document_size = 1",
+        "",
+        "[chttpd]",
+        "; require_valid_user = false",
+        "",
+      ].join("\n"),
+    );
+    updateConfig(configFile, [
+      { section: "couchdb", key: "max_document_size", value: "50000000" },
+      { section: "chttpd", key: "require_valid_user", value: "true" },
+    ]);
+    const updated = await Deno.readTextFile(configFile);
+    const documentSizeEntries =
+      updated.match(/^max_document_size\s*=/gm)?.length ?? 0;
+    const authenticatedUserEntries =
+      updated.match(/^require_valid_user\s*=/gm)?.length ?? 0;
+    if (
+      documentSizeEntries !== 1 ||
+      authenticatedUserEntries !== 1 ||
+      !updated.includes("max_document_size = 50000000") ||
+      !updated.includes("require_valid_user = true")
+    ) {
+      return {
+        success: false,
+        message: "Existing configuration values were not replaced cleanly",
+        details: { updated },
+      };
+    }
+    return {
+      success: true,
+      message: "Existing configuration values are replaced without duplicates",
+    };
   } catch (error) {
-    console.log(
-      `✗ Failed to save remote script: ${
+    return {
+      success: false,
+      message: `Failed to test configuration upgrade: ${
         error instanceof Error ? error.message : String(error)
       }`,
-    );
+    };
+  } finally {
+    await Deno.remove(configFile);
   }
 }
 
@@ -187,6 +224,7 @@ async function generateReport(): Promise<boolean> {
     { name: "Regex Pattern Compatibility", test: testRegexCompatibility },
     { name: "Expected Settings Validation", test: testExpectedSettings },
     { name: "Script Format Check", test: testScriptFormat },
+    { name: "Existing Configuration Upgrade", test: testConfigUpgrade },
   ];
 
   let allPassed = true;
@@ -237,7 +275,6 @@ async function generateReport(): Promise<boolean> {
 if (import.meta.main) {
   console.log("🚀 Starting compatibility test...\n");
 
-  await saveRemoteScript();
   const isSuccess = await generateReport();
 
   console.log("\n📝 Recommendation:");

@@ -8,7 +8,7 @@ import * as path from "node:path";
  * @property key - The specific config key (e.g., "require_valid_user").
  * @property value - The value to set (e.g., "true").
  */
-interface Setting {
+export interface Setting {
   section: string;
   key: string;
   value: string;
@@ -82,7 +82,7 @@ export function parseProvisionScript(scriptContent: string): Setting[] {
  * @param settings - The list of settings to apply.
  * @throws If the `local.ini` file does not exist.
  */
-function updateConfig(filePath: string, settings: Setting[]) {
+export function updateConfig(filePath: string, settings: Setting[]) {
   if (!fs.existsSync(filePath)) {
     throw new Error(`Configuration file not found: ${filePath}`);
   }
@@ -193,7 +193,7 @@ function finalizeSection(
     // max_document_size = 4294967296
     // ;max_document_size = 4294967296
     // capturing key and value as groups 1 & 2
-    const match = trimmed.match(/\;?([\w\-]+)\s*=\s*(\w*)[\s\n]/);
+    const match = trimmed.match(/^;?\s*([\w-]+)\s*=/);
 
     if (match) {
       const [, key] = match;

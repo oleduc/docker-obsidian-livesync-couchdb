@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+# The upstream tool uses lower-case variables. Keep those as overrides while
+# making the CouchDB image's existing credentials work with docker exec.
+export hostname="${hostname:-http://127.0.0.1:5984}"
+export username="${username:-${COUCHDB_USER:-}}"
+export password="${password:-${COUCHDB_PASSWORD:-}}"
+export database="${database:-${COUCHDB_DATABASE:-}}"
+
+exec deno run \
+    --minimum-dependency-age=0 \
+    --config=/scripts/flyio/deno.jsonc \
+    --lock=/scripts/flyio/deno.lock \
+    --frozen \
+    --allow-env \
+    --allow-net \
+    /scripts/couchdb/provision.ts
