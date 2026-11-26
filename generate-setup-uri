@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+
+exec deno run \
+    --minimum-dependency-age=0 \
+    --config=/scripts/flyio/deno.jsonc \
+    --lock=/scripts/flyio/deno.lock \
+    --frozen \
+    --allow-env \
+    /scripts/setup/generate_setup_uri.ts
