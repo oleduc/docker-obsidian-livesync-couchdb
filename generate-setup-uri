@@ -2,7 +2,7 @@
 set -eu
 
 exec deno run \
-    --minimum-dependency-age=0 \
+    --cached-only \
     --config=/scripts/flyio/deno.jsonc \
     --lock=/scripts/flyio/deno.lock \
     --frozen \

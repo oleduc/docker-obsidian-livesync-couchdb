@@ -1,4 +1,4 @@
-#!/usr/bin/env deno run --allow-net --allow-read --allow-write
+#!/usr/bin/env -S deno run --allow-net --allow-read --allow-write
 
 /**
  * Compatibility test script for couchdb-setup.ts
@@ -120,43 +120,29 @@ async function testExpectedSettings(): Promise<TestResult> {
 }
 
 /**
- * Test for breaking changes in script format
+ * A change that leaves some tuples parseable must still fail the build.
  */
-async function testScriptFormat(): Promise<TestResult> {
-  try {
-    const remoteScript = await fetchRemoteScript();
-
-    // Check for expected patterns in the provisioning source
-    const hasSettingsArray = remoteScript.includes("const settings:");
-    const hasConfigEndpoint = remoteScript.includes("/_config/");
-    const hasNodePath = remoteScript.includes("/_node/");
-
-    const issues: string[] = [];
-
-    if (!hasSettingsArray) issues.push("Missing settings array");
-    if (!hasConfigEndpoint) issues.push("Missing _config endpoint references");
-    if (!hasNodePath) issues.push("Missing /_node/ path structure");
-
-    if (issues.length > 0) {
-      return {
-        success: false,
-        message: `Script format issues detected: ${issues.join(", ")}`,
-        details: { issues },
-      };
-    }
-
-    return {
-      success: true,
-      message: "Script format appears compatible",
-    };
-  } catch (error) {
-    return {
-      success: false,
-      message: `Failed to test script format: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    };
+async function testUnsupportedSetting(): Promise<TestResult> {
+  const source = await fetchRemoteScript();
+  const changed = source.replace(
+    /(\n\s*\];\s*for \(const \[label, key, body\])/,
+    '\n    ["new upstream setting", "cors/new_setting", computedValue],$1',
+  );
+  if (source === changed) {
+    return { success: false, message: "Could not inject a test setting" };
   }
+  try {
+    parseProvisionScript(changed);
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message === "Unsupported entry in upstream provisioning settings"
+    ) {
+      return { success: true, message: "Unsupported settings fail closed" };
+    }
+    throw error;
+  }
+  return { success: false, message: "An unsupported setting was ignored" };
 }
 
 /**
@@ -223,7 +209,7 @@ async function generateReport(): Promise<boolean> {
   const tests = [
     { name: "Regex Pattern Compatibility", test: testRegexCompatibility },
     { name: "Expected Settings Validation", test: testExpectedSettings },
-    { name: "Script Format Check", test: testScriptFormat },
+    { name: "Unsupported Provisioning Setting", test: testUnsupportedSetting },
     { name: "Existing Configuration Upgrade", test: testConfigUpgrade },
   ];
 
@@ -263,7 +249,7 @@ async function generateReport(): Promise<boolean> {
 
   if (!allPassed) {
     console.log("\n⚠️  Action Required:");
-    console.log("   - Review the downloaded script for changes");
+    console.log("   - Review the pinned provisioning source for changes");
     console.log("   - Update regex patterns in couchdb-setup.ts if needed");
     console.log("   - Test with actual CouchDB configuration");
     return false;

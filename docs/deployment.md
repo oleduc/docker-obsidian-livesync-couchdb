@@ -144,7 +144,7 @@ The command prints the Setup URI passphrase, its UTC expiry, an `sls-id-v1:` rec
 
 Store the URI, passphrase, ID recovery code, and Vault settings in a password manager, then remove the temporary environment file. Do not publish the output or write it to CI logs: it contains encrypted CouchDB credentials and the Vault identity key.
 
-For a Vault created before random ID keys were introduced, add `id_mode=legacy` when generating a replacement Setup URI. Do not use the default random mode for an existing legacy Vault. For a current Vault, set `id_recovery_code` to its saved `sls-id-v1:` value and reuse the same connection details.
+Use this generator for new Vaults. For an existing Vault, export the Setup URI from a working client: it preserves encryption, ID derivation, and replication settings. `id_mode=legacy` disables the random ID key, but does not copy the old client's settings. If regenerating a URI for a Vault originally configured with this generator, reuse the saved `id_recovery_code` and the original connection and encryption settings.
 
 ## 5. Configure Obsidian
 
@@ -156,11 +156,20 @@ Back up an existing Vault before enabling synchronization. A wrong choice during
 4. Let the first device finish creating and uploading the remote database.
 5. Configure additional devices with the same Setup URI only after the first synchronization completes.
 
-## Backups and Updates
+## Upgrade from 1.0.3
 
-Back up the persistent CouchDB data and test restoration regularly. Copying `/opt/couchdb/data` while CouchDB is writing is not a reliable backup; stop the container, use a filesystem snapshot with consistent semantics, or replicate the database to another CouchDB instance.
+The server upgrade keeps the existing CouchDB database and client settings. Keep the same public URL, database name, CouchDB credentials, and Vault encryption settings. You do not need to regenerate a Setup URI or reset sync on devices that already work.
 
-Before changing the image tag:
+Before removing the old container, identify the existing data mount. This matters if you used the old `docker run` example without a volume: CouchDB created an anonymous volume. Substitute your container name below.
+
+```bash
+$ docker inspect couchdb-obsidian-livesync --format \
+    '{{range .Mounts}}{{if eq .Destination "/opt/couchdb/data"}}{{.Type}} {{.Name}} {{.Source}}{{end}}{{end}}'
+```
+
+For a Docker volume, reuse the printed name. With `docker run`, pass `--mount type=volume,src=<existing-volume-name>,dst=/opt/couchdb/data`; with Compose, declare it as an external volume using that exact `name`. For a bind mount, reuse the printed host path. Preserve any custom CouchDB configuration separately. If you mount your own `local.ini` or override settings in `local.d`, verify the effective authentication, CORS, and single-node settings after the upgrade; those files can mask the image defaults.
+
+Stop CouchDB before backing up its data files. Keep the previous image tag and a consistent backup so you can restore both if you need to roll back. For the Compose service above:
 
 ```bash
 $ docker compose stop couchdb
@@ -170,9 +179,11 @@ $ docker compose up -d couchdb
 $ docker compose ps
 ```
 
-Keep the same `/opt/couchdb/data` mount and CouchDB credentials when recreating the service. Never run `docker compose down -v` as part of an upgrade; it deletes named volumes. The image enables CouchDB single-node mode, so an old data volume missing `_users` or `_replicator` gets those system databases on startup.
+Keep the updated service attached to the same `/opt/couchdb/data` mount. Avoid `docker compose down -v` and `docker rm -v`; they can delete the data volume. Single-node startup creates missing `_users` and `_replicator` databases. Check `/_all_dbs` for the existing Vault database, then verify that a configured device can sync before adding devices.
 
-To create and initialize a new database explicitly, or to validate an already initialized LiveSync database, run the bundled provisioning tool after CouchDB is healthy:
+## Optional server provisioning
+
+The first client can create its database. To pre-create a new database instead, run the bundled upstream provisioning tool after CouchDB is healthy:
 
 ```bash
 $ docker compose exec \
@@ -180,6 +191,6 @@ $ docker compose exec \
     couchdb provision-livesync
 ```
 
-This uses `COUCHDB_USER` and `COUCHDB_PASSWORD` already present in the container. It accepts an existing compatible LiveSync database and stops on an unrecognized or incompatible database. Do not run it as a generic data migration step; replacing the container while retaining `/opt/couchdb/data` is the normal upgrade path.
+The command uses the container's `COUCHDB_USER` and `COUCHDB_PASSWORD` and reapplies upstream server settings through CouchDB's configuration API. It accepts an already initialized compatible database and exits with an error on an unrecognized or incompatible version. Leave out this command during a normal container upgrade.
 
 The Setup URI is bootstrap material, not a backup. Keep the Vault encryption passphrase, Setup URI passphrase, ID recovery code, CouchDB credentials, and database backups in separate secure storage.

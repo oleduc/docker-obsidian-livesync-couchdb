@@ -91,7 +91,7 @@ docker run --rm \
 
 `LIVESYNC_PASSPHRASE` encrypts the synchronized Vault. `uri_passphrase` encrypts only the Setup URI and should use a different value. If `uri_passphrase` is omitted, the generator creates a random value and prints it once.
 
-The default URI is ephemeral and expires at the printed UTC time. Set `uri_mode=persistent` only when an indefinitely reusable URI is required. The command also prints an `sls-id-v1:` recovery code; keep it with the Vault secrets. Use `id_mode=legacy` when generating a replacement URI for a Vault created before random ID keys were introduced.
+The default URI is ephemeral and expires at the printed UTC time. Set `uri_mode=persistent` for an indefinitely reusable URI. The command also prints an `sls-id-v1:` recovery code; keep it with the Vault secrets. For an existing Vault, export the Setup URI from a working client so it carries the Vault's current settings.
 
 ### Provisioning or Validating a Database
 
@@ -120,10 +120,12 @@ Run the container with CouchDB configured for Obsidian LiveSync:
 
 ```
 docker run -d \
+  --name couchdb-obsidian-livesync \
   -e COUCHDB_USER=username \
   -e COUCHDB_PASSWORD=password \
   -p 5984:5984 \
-  docker.io/oleduc/docker-obsidian-livesync-couchdb:master
+  -v couchdb-data:/opt/couchdb/data \
+  docker.io/oleduc/docker-obsidian-livesync-couchdb:latest
 ```
 
 Or via docker-compose
@@ -132,7 +134,7 @@ version: "3.8"
 
 services:
   couchdb-obsidian-livesync:
-    image: docker.io/oleduc/docker-obsidian-livesync-couchdb:master
+    image: docker.io/oleduc/docker-obsidian-livesync-couchdb:latest
     container_name: couchdb-obsidian-livesync
     restart: always
     environment:
@@ -144,7 +146,7 @@ services:
       - ${COUCHDB_DATA}:/opt/couchdb/data
 ```
 
-When replacing an existing container, keep the same `/opt/couchdb/data` volume and credentials. Do not use `docker compose down -v`; that removes the Vault databases. The previous `SERVER_DOMAIN` and `COUCHDB_DATABASE` container variables are no longer needed for normal startup. `COUCHDB_DATABASE` remains accepted by `provision-livesync` for compatibility.
+Upgrading from `1.0.3`? Follow the [upgrade procedure](docs/deployment.md#upgrade-from-103) to reuse the existing data mount and client settings.
 
 ## License
 

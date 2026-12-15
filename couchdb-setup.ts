@@ -8,7 +8,7 @@ import * as path from "node:path";
  * @property key - The specific config key (e.g., "require_valid_user").
  * @property value - The value to set (e.g., "true").
  */
-export interface Setting {
+interface Setting {
   section: string;
   key: string;
   value: string;
@@ -25,6 +25,18 @@ const CONFIG_FILE = path.resolve("/opt/couchdb/etc/local.ini");
  */
 const SCRIPT_FILE = path.resolve("./couchdb/provision.ts");
 
+const REQUIRED_SETTINGS = [
+  "chttpd/require_valid_user",
+  "chttpd_auth/require_valid_user",
+  "httpd/WWW-Authenticate",
+  "httpd/enable_cors",
+  "chttpd/enable_cors",
+  "chttpd/max_http_request_size",
+  "couchdb/max_document_size",
+  "cors/credentials",
+  "cors/origins",
+];
+
 /**
  * Parses the settings array from the upstream provisioning source.
  *
@@ -37,11 +49,23 @@ export function parseProvisionScript(scriptContent: string): Setting[] {
   const defaultOrigins = scriptContent.match(
     /const DEFAULT_ORIGINS\s*=\s*"([^"]+)"/,
   )?.[1];
+  const settingsBody = scriptContent.match(
+    /const settings:[^=\n]+=\s*\[([\s\S]*?)\n\s*\];/,
+  )?.[1];
+  if (settingsBody === undefined) {
+    throw new Error("Settings array not found in provisioning source");
+  }
   const tuplePattern =
     /\[\s*"[^"]+"\s*,\s*"([\w-]+)\/([\w-]+)"\s*,\s*(?:'((?:\\.|[^'])*)'|JSON\.stringify\(origins\))\s*,?\s*\]/g;
 
-  for (const match of scriptContent.matchAll(tuplePattern)) {
+  const seenKeys = new Set<string>();
+  for (const match of settingsBody.matchAll(tuplePattern)) {
     const [, section, key, literalBody] = match;
+    const fullKey = `${section}/${key}`;
+    if (seenKeys.has(fullKey)) {
+      throw new Error(`Duplicate provisioning setting: ${fullKey}`);
+    }
+    seenKeys.add(fullKey);
     let value: string;
 
     if (literalBody !== undefined) {
@@ -60,6 +84,14 @@ export function parseProvisionScript(scriptContent: string): Setting[] {
     }
 
     settings.push({ section, key, value });
+  }
+
+  if (settingsBody.replace(tuplePattern, "").replace(/[\s,]/g, "")) {
+    throw new Error("Unsupported entry in upstream provisioning settings");
+  }
+  const missingKeys = REQUIRED_SETTINGS.filter((key) => !seenKeys.has(key));
+  if (missingKeys.length) {
+    throw new Error(`Missing provisioning settings: ${missingKeys.join(", ")}`);
   }
 
   if (!/action:\s*"enable_single_node"/.test(scriptContent)) {
@@ -192,7 +224,7 @@ function finalizeSection(
     // Matches both commented and uncommented lines like:
     // max_document_size = 4294967296
     // ;max_document_size = 4294967296
-    // capturing key and value as groups 1 & 2
+    // Capture the key regardless of the value or trailing whitespace.
     const match = trimmed.match(/^;?\s*([\w-]+)\s*=/);
 
     if (match) {
@@ -229,10 +261,6 @@ if (import.meta.main) {
     const settings = parseProvisionScript(
       fs.readFileSync(SCRIPT_FILE, "utf-8"),
     );
-    if (settings.length === 0) {
-      throw new Error("No CouchDB settings found in provisioning source");
-    }
-
     console.log("Updating CouchDB configuration...");
     updateConfig(CONFIG_FILE, settings);
 

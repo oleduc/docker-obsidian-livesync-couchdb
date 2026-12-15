@@ -58,14 +58,8 @@ for (const file of TRACKED_FILES) {
     fetchSource(latestVersion, file),
   ]);
   if (pinned !== latest) changedFiles.push(file);
+  if (file === "utils/couchdb/provision.ts") parseProvisionScript(latest);
 }
-
-// A compatible source must still parse before we offer its commit as an update.
-const latestProvision = await fetchSource(
-  latestVersion,
-  "utils/couchdb/provision.ts",
-);
-parseProvisionScript(latestProvision);
 
 if (changedFiles.length === 0) {
   console.log(
