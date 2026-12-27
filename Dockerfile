@@ -1,3 +1,10 @@
+# Fetch one immutable version of the upstream LiveSync tools. This is a separate
+# stage so its cache survives changes to the CouchDB base image.
+# Update the pin with `deno task update:upstream`.
+FROM scratch AS livesync
+ARG LIVESYNC_VERSION=f55e54019ac72b20660e0ad88d7652b8a50f7bf2
+ADD https://github.com/vrtmrz/obsidian-livesync.git#${LIVESYNC_VERSION}:utils /utils
+
 FROM docker.io/couchdb:3.5.4
 
 # Add metadata labels for Docker Hub integration
@@ -31,20 +38,13 @@ WORKDIR /scripts
 
 # Copy the TypeScript script into the container
 COPY couchdb-setup.ts .
-COPY LIVESYNC_VERSION .
 COPY generate-setup-uri /usr/local/bin/generate-setup-uri
 COPY provision-livesync /usr/local/bin/provision-livesync
 
-# Download one immutable version of the upstream setup tools and lockfile
-RUN mkdir -p couchdb setup flyio \
-    && LIVESYNC_VERSION="$(tr -d '\r\n' < LIVESYNC_VERSION)" \
-    && LIVESYNC_BASE_URL="https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/${LIVESYNC_VERSION}/utils" \
-    && curl -fsSL "${LIVESYNC_BASE_URL}/couchdb/provision.ts" -o couchdb/provision.ts \
-    && curl -fsSL "${LIVESYNC_BASE_URL}/couchdb/livesync-commonlib.ts" -o couchdb/livesync-commonlib.ts \
-    && curl -fsSL "${LIVESYNC_BASE_URL}/setup/generate_setup_uri.ts" -o setup/generate_setup_uri.ts \
-    && curl -fsSL "${LIVESYNC_BASE_URL}/setup/livesync-commonlib.ts" -o setup/livesync-commonlib.ts \
-    && curl -fsSL "${LIVESYNC_BASE_URL}/flyio/deno.jsonc" -o flyio/deno.jsonc \
-    && curl -fsSL "${LIVESYNC_BASE_URL}/flyio/deno.lock" -o flyio/deno.lock
+# Copy the upstream setup tools and lockfile
+COPY --from=livesync /utils/couchdb/provision.ts /utils/couchdb/livesync-commonlib.ts couchdb/
+COPY --from=livesync /utils/setup/generate_setup_uri.ts /utils/setup/livesync-commonlib.ts setup/
+COPY --from=livesync /utils/flyio/deno.jsonc /utils/flyio/deno.lock flyio/
 
 # Update the CouchDB config from the provisioning source provided by the plugin maintainer
 RUN deno -A /scripts/couchdb-setup.ts

@@ -5,7 +5,8 @@ WORKDIR /app
 # Copy the test files
 COPY test-compatibility.ts .
 COPY couchdb-setup.ts .
-COPY LIVESYNC_VERSION .
+COPY livesync-source.ts .
+COPY Dockerfile .
 COPY deno.json .
 
 # Pre-cache dependencies

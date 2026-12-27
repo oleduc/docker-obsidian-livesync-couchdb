@@ -1,8 +1,13 @@
 #!/usr/bin/env -S deno run --allow-env --allow-net --allow-read --allow-write
 
 import { parseProvisionScript } from "./couchdb-setup.ts";
+import {
+  fetchSource,
+  readPinnedVersion,
+  REPOSITORY,
+  writePinnedVersion,
+} from "./livesync-source.ts";
 
-const REPOSITORY = "vrtmrz/obsidian-livesync";
 const TRACKED_FILES = [
   "utils/couchdb/provision.ts",
   "utils/couchdb/livesync-commonlib.ts",
@@ -12,11 +17,7 @@ const TRACKED_FILES = [
   "utils/flyio/deno.lock",
 ] as const;
 
-const versionFile = new URL("./LIVESYNC_VERSION", import.meta.url);
-const pinnedVersion = (await Deno.readTextFile(versionFile)).trim();
-if (!/^[0-9a-f]{40}$/.test(pinnedVersion)) {
-  throw new Error("LIVESYNC_VERSION must contain a full Git commit SHA");
-}
+const pinnedVersion = await readPinnedVersion();
 
 const headers: HeadersInit = {
   Accept: "application/vnd.github+json",
@@ -37,18 +38,6 @@ if (!commitResponse.ok) {
 const latestVersion = String((await commitResponse.json()).sha);
 if (!/^[0-9a-f]{40}$/.test(latestVersion)) {
   throw new Error("Upstream returned an invalid Git commit SHA");
-}
-
-async function fetchSource(ref: string, file: string): Promise<string> {
-  const response = await fetch(
-    `https://raw.githubusercontent.com/${REPOSITORY}/${ref}/${file}`,
-  );
-  if (!response.ok) {
-    throw new Error(
-      `Unable to fetch ${file} at ${ref}: HTTP ${response.status}`,
-    );
-  }
-  return await response.text();
 }
 
 const changedFiles: string[] = [];
@@ -74,7 +63,7 @@ console.error(`Pinned commit: ${pinnedVersion}`);
 console.error(`Latest commit: ${latestVersion}`);
 
 if (Deno.args.includes("--update")) {
-  await Deno.writeTextFile(versionFile, `${latestVersion}\n`);
+  await writePinnedVersion(latestVersion);
   console.log(`Updated LIVESYNC_VERSION to ${latestVersion}.`);
   Deno.exit(0);
 }
