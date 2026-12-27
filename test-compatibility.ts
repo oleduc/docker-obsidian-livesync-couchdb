@@ -7,13 +7,9 @@
 
 import { exit } from "node:process";
 import { parseProvisionScript, updateConfig } from "./couchdb-setup.ts";
+import { fetchSource, readPinnedVersion } from "./livesync-source.ts";
 
-const LIVESYNC_VERSION = (
-  await Deno.readTextFile(new URL("./LIVESYNC_VERSION", import.meta.url))
-).trim();
-if (!/^[0-9a-f]{40}$/.test(LIVESYNC_VERSION)) {
-  throw new Error("LIVESYNC_VERSION must contain a full Git commit SHA");
-}
+const LIVESYNC_VERSION = await readPinnedVersion();
 
 interface TestResult {
   success: boolean;
@@ -24,16 +20,8 @@ interface TestResult {
 /**
  * Downloads the remote provision.ts source
  */
-async function fetchRemoteScript(): Promise<string> {
-  const response = await fetch(
-    `https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/${LIVESYNC_VERSION}/utils/couchdb/provision.ts`,
-  );
-
-  if (!response.ok) {
-    throw new Error(`Failed to fetch remote script: ${response.status}`);
-  }
-
-  return await response.text();
+function fetchRemoteScript(): Promise<string> {
+  return fetchSource(LIVESYNC_VERSION, "utils/couchdb/provision.ts");
 }
 
 /**

@@ -10,7 +10,7 @@ For a complete deployment, reverse proxy, and client bootstrap procedure, see th
 
 ## Features
 - **Automated CouchDB Configuration**: Extracts necessary settings for Obsidian LiveSync from the provisioning source maintained by the plugin author.
-- **Versioned Setup URI Generator**: Bundles the generator and locked dependency graph from the Obsidian LiveSync commit recorded in `LIVESYNC_VERSION`.
+- **Versioned Setup URI Generator**: Bundles the generator and locked dependency graph from the Obsidian LiveSync commit pinned by `LIVESYNC_VERSION` in the `Dockerfile`.
 - **Versioned Provisioning Tool**: Bundles the matching upstream command for explicit database creation, validation, and server configuration reapplication.
 - **Build time configuration**: Configures couchDB at build time via configuration files instead of using couchDB APIs which simplifies the process.
 - **Multi-Architecture Support**: Native support for both AMD64 (x86_64) and ARM64 architectures, including Apple Silicon Macs.
