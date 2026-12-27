@@ -1,4 +1,4 @@
-FROM docker.io/couchdb:3.5.2.1
+FROM docker.io/couchdb:3.5.4
 
 # Add metadata labels for Docker Hub integration
 LABEL org.opencontainers.image.title="CouchDB for Obsidian LiveSync"
@@ -18,7 +18,7 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Deno
-RUN curl -fsSL https://deno.land/install.sh | sh -s v2.9.6
+RUN curl -fsSL https://deno.land/install.sh | sh -s v2.9.10
 
 # Add Deno to the PATH
 ENV PATH="/root/.deno/bin:$PATH"

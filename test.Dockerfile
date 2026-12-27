@@ -1,4 +1,4 @@
-FROM docker.io/denoland/deno:2.9.6
+FROM docker.io/denoland/deno:2.9.10
 
 WORKDIR /app
 
